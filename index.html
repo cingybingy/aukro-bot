@@ -4,6 +4,7 @@
 
 
 <title>Aukro limit na karty</title>
+<meta name="claude:search" content="Kalkulačka na aukcie Pokémon kariet na Aukre: z aktuálnej ceny, poštovného a predajnej ceny spočíta limit, po ktorý sa oplatí prihadzovať. Analýzy sú v priečinkoch podľa dňa, pri každej karte je cena z Cardmarketu a stav, ktorý sa dá prepísať. Aukro calculator, auction bid limit, card lot profit.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -181,9 +182,7 @@ button.reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .actbtn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .actbtn:hover { border-color: var(--accent); }
 .actbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.acts .ceinfo { margin: 8px 0 0; font-size: 0.8rem; color: var(--muted); white-space: normal; }
-.acts .ceinfo strong { color: var(--ink); font-weight: 600; }
-.analysis td.cev { font-weight: 600; }
+.acts .copyinfo { margin: 8px 0 0; font-size: 0.8rem; color: var(--muted); white-space: normal; }
 /* Short warning chips under a card's name; the full note shows when the card is clicked. */
 .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
 .chip { display: inline-block; font-size: 0.74rem; font-weight: 600; line-height: 1.3; padding: 2px 7px; border-radius: 999px;
@@ -324,24 +323,6 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
         <option value="bulk">Všetko spolu (bulk)</option>
       </select>
     </label>
-    <div class="row2" id="aSellToWrap" hidden>
-      <label for="aSellTo">Predám
-        <select id="aSellTo">
-          <option value="cm">Cardmarket</option>
-          <option value="ce">CardEmpire výkup</option>
-        </select>
-      </label>
-      <label for="aCeCond" id="aCeCondWrap" hidden>Stav pre výkup
-        <select id="aCeCond">
-          <option value="Near Mint">Near Mint</option>
-          <option value="Excelent">Excellent</option>
-          <option value="Good">Good</option>
-          <option value="Light Played">Light Played</option>
-          <option value="Played">Played</option>
-          <option value="Poor">Poor</option>
-        </select>
-      </label>
-    </div>
     <div class="row2" id="aCondWrap" hidden>
       <label for="aCond">Stav kariet
         <select id="aCond"></select>
@@ -727,7 +708,7 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
       tiers: tiers,
       fallBump: Math.max(val("fallBump", DEFAULTS.fallBump), 0),
       falling: $("falling").checked,
-      fee: ceMode() ? 0 : val("fee", DEFAULTS.fee),   // selling to the shop: no Cardmarket fee
+      fee: val("fee", DEFAULTS.fee),
       buyPct: val("buyPct", DEFAULTS.buyPct),
       buyFix: val("buyFix", DEFAULTS.buyFix),
       buyMax: val("buyMax", DEFAULTS.buyMax, true),
@@ -757,7 +738,7 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
     renderIncTable(current);
     $("feeChip").innerHTML = "K cene sa pripočíta poplatok Aukro <strong>" + pct.format(s.buyPct) + " % + " + eur.format(s.buyFix) + "</strong> (najviac " + eur.format(s.buyMax) + ")" +
       (s.premium > 0 ? ", prirážka kolekcie <strong>" + pct.format(s.premium) + " %</strong> z konečnej ceny" : "") +
-      (ceMode() ? ". Predaj do CardEmpire je <strong>bez poplatku</strong>." : " a na Cardmarkete <strong>" + pct.format(s.fee) + " %</strong>.");
+      " a na Cardmarkete <strong>" + pct.format(s.fee) + " %</strong>.";
     $("oPremDt").hidden = $("oPrem").hidden = !(s.premium > 0);
 
     var status = $("status");
@@ -814,7 +795,7 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
     $("oBuyFee").textContent = eur.format(pl.buyFee);
     $("oPrem").textContent = eur.format(pl.premAbs) + " (" + pct.format(s.premium) + " %)";
     $("oCost").textContent = eur.format(Math.max(pl.cost, 0));
-    $("oFeeLabel").textContent = ceMode() ? "Poplatok (výkup CardEmpire)" : "Poplatok Cardmarket (" + pct.format(s.fee) + " %)";
+    $("oFeeLabel").textContent = "Poplatok Cardmarket (" + pct.format(s.fee) + " %)";
     $("oFee").textContent = eur.format(r.feeAbs);
     signed($("oProfitLimit"), pl.abs, eur.format(pl.abs) + " (" + pct.format(pl.rel) + " %)");
     signed($("oProfitNow"), pn.abs, eur.format(pn.abs) + " (" + pct.format(pn.rel) + " %)");
@@ -879,33 +860,6 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
   var rowEls = [];
   function fin(x) { return typeof x === "number" && isFinite(x); }
   function cards() { return analysis && Array.isArray(analysis.cards) ? analysis.cards : []; }
-  // ---- CardEmpire (local shop) buyout: each card carries the shop's Near Mint quote {ref, pct, tradePct};
-  // cash in a condition = ref x condition coefficient x pct. "Predám: do CardEmpire" sells everything to the
-  // shop at that price, with no Cardmarket fee. Cards the shop gave no price for count as 0.
-  var CE_COEFFS = { "Near Mint": 1, "Excelent": 0.8, "Good": 0.5, "Light Played": 0.3, "Played": 0.2, "Poor": 0.1 };
-  var CE_LABELS = { "Near Mint": "NM", "Excelent": "EX", "Good": "GD", "Light Played": "LP", "Played": "PL", "Poor": "PO" };
-  var CE_COND_KEY = "aukro-ce-cond-v1";
-  var sellTo = "cm";
-  var ceCond = null;   // viewer's condition choice (localStorage), else the analysis default
-  function ceQ(c) { return c && typeof c === "object" && c.ce && fin(c.ce.ref) && fin(c.ce.pct) ? c.ce : null; }
-  function anyCe() { return cards().some(ceQ); }
-  function ceMode() { return sellTo === "ce" && !!analysis && anyCe(); }
-  function ceCoeffs() { return analysis && analysis.ceCoeffs && typeof analysis.ceCoeffs === "object" ? analysis.ceCoeffs : CE_COEFFS; }
-  function ceCondNow() {
-    var c = ceCond || (analysis && analysis.ceCond) || "Excelent";
-    return fin(ceCoeffs()[c]) ? c : "Excelent";
-  }
-  function ceLabel(cond) { return (analysis && analysis.ceLabels && analysis.ceLabels[cond]) || CE_LABELS[cond] || cond; }
-  function ceUnit(c, cond, trade) {
-    var q = ceQ(c);
-    if (!q) return null;
-    var k = ceCoeffs()[cond || ceCondNow()];
-    return round2(q.ref * (fin(k) ? k : 1) * (trade ? (fin(q.tradePct) ? q.tradePct : q.pct) : q.pct) / 100);
-  }
-  function ceSellOf(c, trade) { var u = ceUnit(c, null, trade); return u == null ? null : round2(u * qtyOf(c)); }
-  function ceLot(trade) { return round2(cards().reduce(function (s, c) { return s + (ceSellOf(c, trade) || 0); }, 0)); }
-  function ceMissText(c) { return c && c.ce && c.ce.status ? String(c.ce.status) : "bez ceny výkupu"; }
-  try { var cc = localStorage.getItem(CE_COND_KEY); if (cc && CE_COEFFS[cc] != null) ceCond = cc; } catch (e) {}
   // ---- Prices the viewer typed over Claude's (Cardmarket price per card, before the condition discount).
   // Kept per analysis in this browser; "predám za" and every verdict are recomputed from them.
   var prices = {};          // card index -> own price/ks
@@ -1035,7 +989,7 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
   }
   // ---- Small cards (user's rule): in an auction with many cards, cards under smallMin (2 €) are hard to sell,
   // so they don't count in "Predám za"; they sit in the "Malé karty" sub-folder with their value. A price the
-  // viewer types moves a card in or out (edited to 3 € = it counts). Selling to CardEmpire counts every card.
+  // viewer types moves a card in or out (edited to 3 € = it counts).
   var smallOpen = false;
   function smallMinOf() { return analysis && fin(analysis.smallMin) ? analysis.smallMin : 2; }
   function smallRuleFor(c) {
@@ -1043,7 +997,7 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
     return analysis.smallRule === true || !!(analysis.smallLots && analysis.smallLots[String(c.lot)]);
   }
   function isSmall(c, i) {
-    if (ceMode() || !smallRuleFor(c)) return false;
+    if (!smallRuleFor(c)) return false;
     var p = priceOf(c, i);
     return p == null || p < smallMinOf() - 1e-9;
   }
@@ -1059,7 +1013,6 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
   // "Predám za" for the whole lot: Claude's value with each edited card's difference applied
   // (a small card counts 0, Claude's value already left the original small cards out).
   function lotSell() {
-    if (ceMode()) return ceLot();
     var s = analysis.sell;
     cards().forEach(function (c, i) {
       if (!c || typeof c !== "object" || !changed(c, i)) return;
@@ -1071,7 +1024,7 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
   }
   // Lot value at the cheapest offers: an edited card counts at the viewer's price (they checked it).
   function lotAlt() {
-    if (!fin(analysis.altSell) || ceMode()) return null;
+    if (!fin(analysis.altSell)) return null;
     var cut = analysis.sell - analysis.altSell;   // sell value lost at the cheapest offers
     cards().forEach(function (c, i) { if (c && changed(c, i) && fin(c.altSell) && fin(origSellOf(c))) cut -= origSellOf(c) - c.altSell; });
     return cut > 0.005 ? round2(Math.max(lotSell() - cut, 0)) : null;
@@ -1079,7 +1032,6 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
   function auctionOf(c) {
     if (!(c && typeof c === "object" && c.auction && fin(c.auction.current) && fin(c.auction.sell))) return null;
     var i = cards().indexOf(c);
-    if (ceMode()) return Object.assign({}, c.auction, { sell: ceSellOf(c) || 0, altSell: null });
     return changed(c, i) ? Object.assign({}, c.auction, { sell: round2(newSell(c, i)), altSell: null }) : c.auction;
   }
   function hasSingles() { return cards().some(auctionOf); }
@@ -1088,7 +1040,6 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
   var bulkSel = -1;
   function sellOf(c) {
     if (!c || typeof c !== "object") return null;
-    if (ceMode()) return ceSellOf(c);
     var i = cards().indexOf(c);
     return changed(c, i) ? round2(newSell(c, i)) : origSellOf(c);
   }
@@ -1143,34 +1094,13 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
     box.className = "btns";
     if (canCalc) {
       var b = document.createElement("button");
-      b.type = "button"; b.className = "actbtn" + (ceMode() ? "" : " primary");
+      b.type = "button"; b.className = "actbtn primary";
       b.textContent = "Kalkulačka ↓";
       b.setAttribute("aria-label", "Spočítať v kalkulačke s predajom na Cardmarkete: " + cardLabel(c));
-      b.addEventListener("click", function (ev) { ev.stopPropagation(); setSellTo("cm"); toCalculator(i); });
+      b.addEventListener("click", function (ev) { ev.stopPropagation(); toCalculator(i); });
       box.appendChild(b);
     }
-    var q = ceQ(c);
-    // CardEmpire: open the shop's buyout page and copy the card's exact product name for its search box
-    // (the page has no link that adds a card by itself; drafts need the viewer's account).
-    var ceSearch = c.ce && c.ce.name ? String(c.ce.name) : null;
-    if (c.ce) {
-      var bc = document.createElement("a");
-      bc.className = "actbtn"; bc.href = "https://buyout.cardempire.sk/buyout"; bc.target = "_blank"; bc.rel = "noopener noreferrer";
-      bc.textContent = "CardEmpire ↗";
-      bc.setAttribute("aria-label", "Otvoriť výkup CardEmpire a skopírovať názov karty: " + cardLabel(c));
-      bc.addEventListener("click", function (ev) {
-        ev.stopPropagation();
-        var text = ceSearch || String(c.name || "");
-        copyText(text, function (ok) {
-          var el = tr.querySelector(".cecopy");
-          if (el) el.textContent = ok ? "✓ Skopírované: „" + text + "“ – vlož to na stránke do „Hľadať produkt“ a klikni na kartu."
-                                      : "Do „Hľadať produkt“ na stránke napíš: „" + text + "“.";
-        });
-      });
-      box.appendChild(bc);
-    }
-    // Copy the card's name (the shop's exact product name when known) without opening CardEmpire.
-    var copyName = ceSearch || cardLabel(c);
+    var copyName = cardLabel(c);
     var bk = document.createElement("button");
     bk.type = "button"; bk.className = "actbtn";
     bk.textContent = "Kopírovať názov";
@@ -1203,14 +1133,14 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
       box.appendChild(a);
     }
     td.appendChild(box);
-    if (!ceMode() && edited(i)) {
+    if (edited(i)) {
       var en = document.createElement("p");
       en.className = "fullnote";
       en.textContent = "Tvoja cena " + eur.format(prices[i]) + " je trhová cena; predám za ňu −" + pct.format(curDisc(c, i) * 100) +
         " % za stav = " + eur.format(round2(prices[i] * (1 - curDisc(c, i)))) + "/ks. Vymazaním ceny vrátiš cenu z analýzy.";
       td.appendChild(en);
     }
-    if (!ceMode() && (fin(c.price) || edited(i))) {
+    if (fin(c.price) || edited(i)) {
       var cp0 = document.createElement("label");
       cp0.className = "condpick";
       cp0.appendChild(document.createTextNode("Stav tejto karty"));
@@ -1230,33 +1160,10 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
       td.appendChild(cp0);
     }
     if (c.note) { var fn = document.createElement("p"); fn.className = "fullnote"; fn.textContent = String(c.note); td.appendChild(fn); }
-    var info = document.createElement("p");
-    info.className = "ceinfo";
-    if (q) {
-      var cur = ceCondNow();
-      info.appendChild(document.createTextNode("Výkup CardEmpire za kus: "));
-      ["Near Mint", "Excelent", "Light Played"].concat(["Near Mint", "Excelent", "Light Played"].indexOf(cur) < 0 ? [cur] : [])
-        .forEach(function (k, n) {
-          if (n) info.appendChild(document.createTextNode(" · "));
-          var t = ceLabel(k) + " " + eur.format(ceUnit(c, k));
-          if (k === cur) { var st = document.createElement("strong"); st.textContent = t; info.appendChild(st); }
-          else info.appendChild(document.createTextNode(t));
-        });
-      info.appendChild(document.createTextNode(" · na výmenu (" + ceLabel(cur) + ") " + eur.format(ceUnit(c, cur, true))));
-    } else if (anyCe()) {
-      info.textContent = "CardEmpire: " + ceMissText(c) + ".";
-    }
-    if (info.firstChild) td.appendChild(info);
     var np = document.createElement("p");
-    np.className = "ceinfo namecopy";
+    np.className = "copyinfo namecopy";
     np.setAttribute("aria-live", "polite");
     td.appendChild(np);
-    if (c.ce) {
-      var cp = document.createElement("p");
-      cp.className = "ceinfo cecopy";
-      cp.setAttribute("aria-live", "polite");
-      td.appendChild(cp);
-    }
     tr.appendChild(td);
     return tr;
   }
@@ -1307,13 +1214,6 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
       var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
     }
-  }
-  // Switch where the cards are sold (the "Predám" select follows); the caller re-renders.
-  function setSellTo(v) {
-    sellTo = v === "ce" && anyCe() ? "ce" : "cm";
-    $("aSellTo").value = sellTo;
-    $("aCeCond").value = ceCondNow();
-    $("aCeCondWrap").hidden = sellTo !== "ce";
   }
   function cardLabel(c) { return String(c.name || "?") + (c.num && c.num !== "–" ? " " + c.num : ""); }
   function shipFor(au) { return fin(au.ship) ? au.ship : val("shipDefault", DEFAULTS.ship); }
@@ -1373,7 +1273,7 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
   }
   // Everything the sort and filter need about one card.
   function cardInfo(c, i, s) {
-    var au = auctionOf(c), info = { i: i, c: c, price: ceMode() ? ceUnit(c) : priceOf(c, i), au: au, r: null };
+    var au = auctionOf(c), info = { i: i, c: c, price: priceOf(c, i), au: au, r: null };
     if (au && mode === "single") info.r = calc(au.current, au.sell, Object.assign({}, s, { ship: shipFor(au), premium: premFor(au), falling: !!au.falling }));
     return info;
   }
@@ -1395,25 +1295,16 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
   function updateNote() {
     if (!analysis) return;
     var a = analysis, au = selAuction(), bc = bulkCard();
-    var ceTxt = ceMode() ? " Predaj do CardEmpire: výkup v hotovosti, stav " + ceLabel(ceCondNow()) + ", bez poplatku Cardmarketu." : "";
-    if (ceMode() && !bc && !au) {
-      var miss = cards().filter(function (c) { return c && typeof c === "object" && !ceQ(c); }).length;
-      $("aNote").textContent = "Predám do CardEmpire za " + eur.format(ceLot()) + " (hotovosť, stav " + ceLabel(ceCondNow()) +
-        "; na výmenu za tovar " + eur.format(ceLot(true)) + ")." +
-        (miss ? " " + miss + (miss === 1 ? " položka nemá" : " položky nemajú") + " cenu výkupu, rátané 0 €." : "") +
-        " Bez poplatku Cardmarketu. Konečný stav určí obchod pri kontrole.";
-      return;
-    }
     if (bc) {
       $("aNote").textContent = "Len kvôli karte " + cardLabel(bc) + " (predám za " + eur.format(sellOf(bc)) +
         "): limit = koľko môžeš dať za celý lot, keby si predal iba túto kartu. Ostatné karty sú bonus navyše. " +
-        "Celý lot vrátiš tlačidlom „Vrátiť hodnoty z analýzy“." + ceTxt;
+        "Celý lot vrátiš tlačidlom „Vrátiť hodnoty z analýzy“.";
     } else if (au) {
       var c = cards()[selIdx];
       $("aNote").textContent = "Počítam aukciu: " + cardLabel(c) + " · aukcia " + eur.format(au.current) +
         " · predám za " + eur.format(au.sell) + " · poštovné " + eur.format(shipFor(au)) +
         (premFor(au) > 0 ? " · prirážka kolekcie " + pct.format(premFor(au)) + " %" : "") +
-        ". Limit v tabuľke = max. príhoz, keď kúpiš len túto kartu." + ceTxt;
+        ". Limit v tabuľke = max. príhoz, keď kúpiš len túto kartu.";
     } else if (nEdited() || nCondChanged()) {
       var nch = cards().filter(function (c, i) { return changed(c, i); }).length;
       $("aNote").textContent = "Predám za " + eur.format(lotSell()) + " s tvojimi zmenami (" + nch +
@@ -1490,11 +1381,8 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
       ["pi", "hi", "ri"].forEach(function (k) { if (ae.dataset[k] != null) focusSel = "[data-" + k + '="' + ae.dataset[k] + '"]'; });
     }
     $("aLastHead").textContent = single ? "Limit" : "Spolu";
-    $("aHint").textContent = "Klikni na kartu · " +
-      (ceMode() ? "cena/ks = výkup CardEmpire (" + ceLabel(ceCondNow()) + ")" : "cenu/ks môžeš prepísať");
-    $("aSellToWrap").hidden = !anyCe();
-    $("aCeCondWrap").hidden = !ceMode();
-    $("aCondWrap").hidden = ceMode() || !cards().some(function (c) { return c && fin(c.price); });
+    $("aHint").textContent = "Klikni na kartu · cenu/ks môžeš prepísať";
+    $("aCondWrap").hidden = !cards().some(function (c) { return c && fin(c.price); });
     var uc = uniformCond(), ud = uniformDefault();
     condOptions($("aCond"), uc || "custom", !uc);
     $("aCondNote").textContent = uc
@@ -1554,7 +1442,7 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
       var name = cell(tr, cardLabel(c), "name");
       var chipList = noteChips(c.note);
       if (edited(i)) chipList.unshift({ t: "✎ tvoja cena (bolo " + (fin(c.price) ? eur.format(c.price) : "–") + ")", k: "edit" });
-      if (!ceMode() && (fin(c.price) || edited(i)) && !uc)
+      if ((fin(c.price) || edited(i)) && !uc)
         chipList.unshift({ t: "stav " + cardCond(c, i) + (curDisc(c, i) > 0 ? " −" + pct.format(curDisc(c, i) * 100) + " %" : ""), k: condChanged(c, i) ? "edit" : "" });
       if (chipList.length) {
         var chips = document.createElement("span"); chips.className = "chips";
@@ -1566,14 +1454,7 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
         name.appendChild(chips);
       }
       cell(tr, String(qty));
-      if (ceMode()) {
-        // Shop's cash price in the chosen condition (not editable: it is the shop's own quote).
-        var cv = cell(tr, x.price != null ? eur.format(x.price) : "–", "cev");
-        cv.title = x.price != null ? "Výkup CardEmpire, " + ceLabel(ceCondNow()) : "CardEmpire: " + ceMissText(c);
-        if (x.price == null) { var sx = document.createElement("small"); sx.className = "warn"; sx.textContent = "CardEmpire: " + ceMissText(c); name.appendChild(sx); }
-      } else {
-        cell(tr, "", "pr").appendChild(priceInput(c, i));
-      }
+      cell(tr, "", "pr").appendChild(priceInput(c, i));
       var cls = [];
       if (single) {
         var v = cell(tr, "–", "v");
@@ -1649,7 +1530,6 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
       (endI ? " · " + (endI.ended ? "skončila " : "končí ") + endI.text : "");
     var singles = hasSingles();
     $("aModeWrap").hidden = !singles;
-    if (fresh || !anyCe()) setSellTo("cm");
     if (fresh) {
       bulkSel = -1;
       mode = singles && a.mode !== "bulk" ? "single" : "bulk";
@@ -1675,14 +1555,6 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
     condSel.lot = v;          // one condition for every card: the cards' own picks are dropped
     condSel.cards = {};
     saveConds();
-    priceEdited();
-  });
-  // Where the cards are sold / the shop's condition: only "Predám za" changes, typed bid and shipping stay.
-  $("aSellTo").addEventListener("change", function () { setSellTo($("aSellTo").value); priceEdited(); });
-  $("aCeCond").value = ceCondNow();
-  $("aCeCond").addEventListener("change", function () {
-    ceCond = $("aCeCond").value;
-    try { localStorage.setItem(CE_COND_KEY, ceCond); } catch (e) {}
     priceEdited();
   });
   $("aApply").addEventListener("click", function () {
@@ -1982,7 +1854,6 @@ tr.subfolder.open .subbtn .car { transform: rotate(90deg); }
   $("exBlank").addEventListener("click", function () {
     openKey = null;
     analysis = null;
-    setSellTo("cm");
     $("crumbTitle").textContent = "Vlastný výpočet";
     $("falling").checked = false;
     setScreen("blank");
